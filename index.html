@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#101827">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
 <title>Block Drop — Tetris</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#263b59,#101827 65%);color:#f4f7ff;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:14px;touch-action:manipulation}
@@ -65,4 +67,5 @@ document.addEventListener('keydown',e=>{let map={ArrowLeft:'left',ArrowRight:'ri
 reset();
 })();
 </script>
+<script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));}</script>
 </body></html>
