@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>Block Drop — Tetris</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#263b59,#101827 65%);color:#f4f7ff;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:14px;touch-action:manipulation}
+.app{width:min(100%,440px);text-align:center}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.brand{font-weight:900;letter-spacing:2px;font-size:22px}.tag{font-size:11px;color:#9eb4d2;letter-spacing:2px}
+.stats{display:flex;gap:8px;margin-bottom:10px}.stat{flex:1;background:#1b2940;border:1px solid #344765;border-radius:12px;padding:8px}.stat small{display:block;color:#9eb4d2;font-size:10px;letter-spacing:1px}.stat b{font-size:20px}
+.board-wrap{position:relative;background:#0b1220;border:3px solid #415777;border-radius:14px;padding:8px;box-shadow:0 14px 35px #0008}
+canvas{display:block;width:min(76vw,300px);height:auto;margin:auto;background:#0a1120;border-radius:6px;max-height:55vh}
+.overlay{position:absolute;inset:8px;background:#07101ddd;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:6px;padding:20px}.overlay h2{margin:0 0 8px;font-size:26px}.overlay p{color:#bdcce0;margin:0 0 18px}
+button{border:0;border-radius:12px;background:#35c9b7;color:#06201e;font-weight:800;padding:12px 16px;font-size:15px;box-shadow:0 4px 0 #168b80;cursor:pointer}
+.actions{display:flex;gap:9px;justify-content:center;margin:13px 0}.actions button{flex:1}.secondary{background:#263a57;color:#f3f7ff;box-shadow:0 4px 0 #17263c}
+.controls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}.controls button{padding:13px 0;font-size:20px;background:#253954;color:white;box-shadow:0 4px 0 #17263c;touch-action:none}.controls .drop{background:#f2b84b;color:#332000;box-shadow:0 4px 0 #b57c1c}
+.hint{font-size:11px;color:#9eb4d2;margin-top:13px}
+</style>
+</head>
+<body>
+<main class="app">
+ <div class="top"><div class="brand">BLOCK DROP</div><div class="tag">ARCADE EDITION</div></div>
+ <div class="stats"><div class="stat"><small>PUNTOS</small><b id="score">0</b></div><div class="stat"><small>RÉCORD</small><b id="best">0</b></div><div class="stat"><small>NIVEL</small><b id="level">1</b></div></div>
+ <div class="board-wrap"><canvas id="game" width="300" height="600"></canvas><div class="overlay" id="overlay"><h2 id="ovTitle">BLOCK DROP</h2><p id="ovText">Completa líneas y consigue la máxima puntuación.</p><button id="start">JUGAR</button></div></div>
+ <div class="actions"><button id="pause" class="secondary">Ⅱ PAUSA</button><button id="restart" class="secondary">↻ REINICIAR</button></div>
+ <div class="controls">
+  <button data-key="left" aria-label="Izquierda">←</button><button data-key="rotate" aria-label="Girar">↻</button><button data-key="right" aria-label="Derecha">→</button><button data-key="down" aria-label="Bajar">↓</button><button class="drop" data-key="drop" aria-label="Caída rápida">⇊</button>
+ </div>
+ <div class="hint">También puedes usar las flechas del teclado si juegas en una computadora.</div>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=10,H=20,S=30;
+const colors=[null,'#39c6b5','#4c8dff','#ffb84d','#b77cff','#ff668a','#72d66b','#f0df5a'];
+const shapes=[[],[[1,1,1,1]],[[2,0,0],[2,2,2]],[[0,0,3],[3,3,3]],[[4,4],[4,4]],[[0,5,5],[5,5,0]],[[0,6,0],[6,6,6]],[[7,7,0],[0,7,7]]];
+let board,player,score,level,lines,dropCounter=0,last=0,interval=800,running=false,paused=false,raf=0;
+let best=Number(localStorage.getItem('blockdrop-best')||0);
+const $=id=>document.getElementById(id);
+$('best').textContent=best;
+function matrix(w,h){return Array.from({length:h},()=>Array(w).fill(0))}
+function piece(){let id=1+Math.floor(Math.random()*7),m=shapes[id].map(r=>r.slice());return {m,x:Math.floor(W/2)-Math.ceil(m[0].length/2),y:0}}
+function reset(){board=matrix(W,H);score=0;level=1;lines=0;interval=800;player=piece();updateStats();draw()}
+function collide(){for(let y=0;y<player.m.length;y++)for(let x=0;x<player.m[y].length;x++)if(player.m[y][x]&&(board[y+player.y]?.[x+player.x]??1)!==0)return true;return false}
+function merge(){player.m.forEach((r,y)=>r.forEach((v,x)=>{if(v&&y+player.y>=0)board[y+player.y][x+player.x]=v}))}
+function rotate(m){return m[0].map((_,i)=>m.map(r=>r[i]).reverse())}
+function sweep(){let n=0;outer:for(let y=H-1;y>=0;y--){for(let x=0;x<W;x++)if(!board[y][x])continue outer;board.splice(y,1);board.unshift(Array(W).fill(0));n++;y++}if(n){lines+=n;score+=[0,100,300,500,800][n]*level;level=1+Math.floor(lines/10);interval=Math.max(100,800-(level-1)*65)}}
+function spawn(){player=piece();if(collide()){running=false;showOverlay('FIN DEL JUEGO','Puntuación: '+score+' puntos','VOLVER A JUGAR');}}
+function move(dx,dy){if(!running||paused)return;player.x+=dx;player.y+=dy;if(collide()){player.x-=dx;player.y-=dy;if(dy>0){merge();sweep();spawn()}}updateStats();draw()}
+function turn(){if(!running||paused)return;let old=player.m;player.m=rotate(player.m);let kick=0;while(collide()&&kick<4){player.x+=(kick%2===0?1:-1);kick++}if(collide()){player.m=old;player.x-= (kick%2===0?1:-1)}draw()}
+function hardDrop(){if(!running||paused)return;let d=0;while(!collide()){player.y++;d++}player.y--;score+=Math.max(0,d-1)*2;merge();sweep();spawn();updateStats();draw()}
+function drawCell(x,y,v){ctx.fillStyle=colors[v];ctx.fillRect(x*S+1,y*S+1,S-2,S-2);ctx.fillStyle='#ffffff35';ctx.fillRect(x*S+3,y*S+3,S-6,4);ctx.strokeStyle='#07101b88';ctx.strokeRect(x*S+1,y*S+1,S-2,S-2)}
+function draw(){ctx.clearRect(0,0,300,600);ctx.strokeStyle='#ffffff0c';for(let x=0;x<=W;x++){ctx.beginPath();ctx.moveTo(x*S,0);ctx.lineTo(x*S,600);ctx.stroke()}for(let y=0;y<=H;y++){ctx.beginPath();ctx.moveTo(0,y*S);ctx.lineTo(300,y*S);ctx.stroke()}board.forEach((r,y)=>r.forEach((v,x)=>{if(v)drawCell(x,y,v)}));if(player)player.m.forEach((r,y)=>r.forEach((v,x)=>{if(v&&y+player.y>=0)drawCell(x+player.x,y+player.y,v)}))}
+function updateStats(){$('score').textContent=score;$('level').textContent=level;if(score>best){best=score;localStorage.setItem('blockdrop-best',best);$('best').textContent=best}}
+function showOverlay(title,msg,button){$('ovTitle').textContent=title;$('ovText').textContent=msg;$('start').textContent=button;$('overlay').style.display='flex'}
+function hideOverlay(){$('overlay').style.display='none'}
+function start(){cancelAnimationFrame(raf);reset();running=true;paused=false;hideOverlay();last=performance.now();loop(last)}
+function loop(t){if(!running)return;let dt=t-last;last=t;if(!paused){dropCounter+=dt;if(dropCounter>interval){move(0,1);dropCounter=0}}draw();raf=requestAnimationFrame(loop)}
+function pause(){if(!running)return;paused=!paused;if(paused)showOverlay('PAUSA','Tómate un descanso.','CONTINUAR');else hideOverlay()}
+$('start').onclick=()=>{if(running&&paused){paused=false;hideOverlay()}else start()};
+$('pause').onclick=pause;$('restart').onclick=start;
+const act=k=>{if(k==='left')move(-1,0);if(k==='right')move(1,0);if(k==='down')move(0,1);if(k==='rotate')turn();if(k==='drop')hardDrop()};
+document.querySelectorAll('[data-key]').forEach(b=>{let key=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();act(key);b.setPointerCapture(e.pointerId)})});
+document.addEventListener('keydown',e=>{let map={ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'rotate',' ':'drop'};if(map[e.key]){e.preventDefault();act(map[e.key])}if(e.key==='p'||e.key==='P')pause()});
+reset();
+})();
+</script>
+</body></html>
